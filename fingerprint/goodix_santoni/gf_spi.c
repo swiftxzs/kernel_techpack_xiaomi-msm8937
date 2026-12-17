@@ -58,7 +58,11 @@
 #define GF_SPIDEV_NAME		"goodix,fingerprint-santoni"
 
 #define GF_DEV_NAME		"goodix_fp"
+#ifdef CONFIG_MACH_ASUS_X00I
+#define GF_INPUT_NAME		"gf5216"
+#else
 #define GF_INPUT_NAME		"uinput-gf"
+#endif
 
 #define CHRD_DRIVER_NAME		"goodix_fp_spi"
 #define CLASS_NAME		"goodix_fp"
@@ -435,6 +439,8 @@ static int driver_init_partial(struct gf_dev *gf_dev)
 	FUNC_ENTRY();
 	pr_warn("--------driver_init_partial start.--------\n");
 
+	if (gf_dev->device_available)
+		return 0;
 	gf_dev->device_available = 1;
 
 	if (xiaomi_santoni_gf_parse_dts(gf_dev))
@@ -727,6 +733,10 @@ static int gf_probe(struct platform_device *pdev)
 		gf_reg_key_kernel(gf_dev);
 
 		gf_dev->ttw_wl = wakeup_source_register(NULL, "goodix_ttw_wl");
+#if IS_ENABLED(CONFIG_MACH_ASUS_X00I)
+		if (driver_init_partial(gf_dev))
+			pr_err("goodix_fp: driver_init_partial failed in probe\n");
+#endif
 
 
 

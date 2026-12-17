@@ -10,6 +10,9 @@ obj-$(CONFIG_INPUT_TOUCHSCREEN) += touchscreen/
 obj-y += vibrator/
 
 obj-$(CONFIG_NEW_LEDS) += leds/
+else ifeq ($(CONFIG_MACH_ASUS_X00I),y)
+obj-y += fingerprint/
+obj-$(CONFIG_INPUT_TOUCHSCREEN) += touchscreen/
 else
 ccflags-y := -Wno-unused-function
 obj-y := stub.o

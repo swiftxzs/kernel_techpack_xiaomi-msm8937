@@ -35,8 +35,10 @@ extern int xiaomi_msm8937_touchscreen_ist30xx_init(void);
 
 static int __init xiaomi_msm8937_touchscreen_init(void)
 {
+#if !IS_ENABLED(CONFIG_MACH_ASUS_X00I)
 	if (!xiaomi_msm8937_mach_get())
 		return -ENODEV;
+#endif
 
 #if IS_ENABLED(CONFIG_MACH_FAMILY_XIAOMI_ULYSSE)
 	if (xiaomi_msm8937_mach_get_family() == XIAOMI_MSM8937_MACH_FAMILY_ULYSSE) {

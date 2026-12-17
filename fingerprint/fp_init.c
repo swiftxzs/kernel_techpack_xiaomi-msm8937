@@ -42,6 +42,13 @@ extern int xiaomi_msm8937_fingerprint_goodix_santoni_init(void);
 
 static int __init xiaomi_msm8937_fingerprint_init(void)
 {
+#if IS_ENABLED(CONFIG_MACH_ASUS_X00I)
+#if IS_ENABLED(CONFIG_FINGERPRINT_GOODIX_GF3208_SANTONI)
+	return xiaomi_msm8937_fingerprint_goodix_santoni_init();
+#else
+	return 0;
+#endif
+#endif
 	if (!xiaomi_msm8937_mach_get())
 		return -ENODEV;
 

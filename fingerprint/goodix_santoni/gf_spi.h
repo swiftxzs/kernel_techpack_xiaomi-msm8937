@@ -44,7 +44,11 @@ struct gf_key_map {
 #define  USE_PLATFORM_BUS     1
 
 
+#ifdef CONFIG_MACH_ASUS_X00I
+#define GF_FASYNC 1
+#else
 #define GF_NETLINK_ENABLE 1
+#endif
 #define GF_NET_EVENT_IRQ 0
 #define GF_NET_EVENT_FB_BLACK 1
 #define GF_NET_EVENT_FB_UNBLACK 2

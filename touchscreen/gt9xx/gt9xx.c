@@ -36,7 +36,11 @@
 #define GTP_PEN_BUTTON1		BTN_STYLUS
 #define GTP_PEN_BUTTON2		BTN_STYLUS2
 
+#if IS_ENABLED(CONFIG_MACH_ASUS_X00I)
+static const char *goodix_ts_name = "qcom-tpd";
+#else
 static const char *goodix_ts_name = "goodix-ts";
+#endif
 static const char *goodix_input_phys = "input/ts";
 struct i2c_client *i2c_connect_client;
 static struct proc_dir_entry *gtp_config_proc;
@@ -66,13 +70,12 @@ int gtp_i2c_read(struct i2c_client *client, u8 *buf, int len)
 {
 	unsigned int transfer_length = 0;
 	unsigned int pos = 0, address = (buf[0] << 8) + buf[1];
-	unsigned char get_buf[64], addr_buf[2];
+	u8 *addr_buf;
 	int retry, r = 2;
 	struct i2c_msg msgs[] = {
 		{
 			.addr = client->addr,
 			.flags = !I2C_M_RD,
-			.buf = &addr_buf[0],
 			.len = GTP_ADDR_LENGTH,
 		}, {
 			.addr = client->addr,
@@ -81,14 +84,15 @@ int gtp_i2c_read(struct i2c_client *client, u8 *buf, int len)
 	};
 
 	len -= GTP_ADDR_LENGTH;
-	if (likely(len < sizeof(get_buf))) {
-		/* code optimize, use stack memory */
-		msgs[1].buf = &get_buf[0];
-	} else {
-		msgs[1].buf = kzalloc(len > I2C_MAX_TRANSFER_SIZE
-				? I2C_MAX_TRANSFER_SIZE : len, GFP_KERNEL);
-		if (!msgs[1].buf)
-			return -ENOMEM;
+	addr_buf = kmalloc(GTP_ADDR_LENGTH, GFP_KERNEL);
+	if (!addr_buf)
+		return -ENOMEM;
+	msgs[0].buf = addr_buf;
+	msgs[1].buf = kzalloc(len > I2C_MAX_TRANSFER_SIZE
+			? I2C_MAX_TRANSFER_SIZE : (len > 0 ? len : 1), GFP_KERNEL);
+	if (!msgs[1].buf) {
+		kfree(addr_buf);
+		return -ENOMEM;
 	}
 
 	while (pos != len) {
@@ -119,8 +123,8 @@ int gtp_i2c_read(struct i2c_client *client, u8 *buf, int len)
 		}
 	}
 read_exit:
-	if (len >= sizeof(get_buf))
-		kfree(msgs[1].buf);
+	kfree(msgs[1].buf);
+	kfree(addr_buf);
 	return r;
 }
 
@@ -141,22 +145,16 @@ int gtp_i2c_write(struct i2c_client *client, u8 *buf, int len)
 {
 	unsigned int pos = 0, transfer_length = 0;
 	unsigned int address = (buf[0] << 8) + buf[1];
-	unsigned char put_buf[64];
 	int retry, r = 1;
 	struct i2c_msg msg = {
 			.addr = client->addr,
 			.flags = !I2C_M_RD,
 	};
 
-	if (likely(len < sizeof(put_buf))) {
-		/* code optimize,use stack memory*/
-		msg.buf = &put_buf[0];
-	} else {
-		msg.buf = kmalloc(len > I2C_MAX_TRANSFER_SIZE
-				  ? I2C_MAX_TRANSFER_SIZE : len, GFP_KERNEL);
-		if (!msg.buf)
-			return -ENOMEM;
-	}
+	msg.buf = kmalloc(len > I2C_MAX_TRANSFER_SIZE
+			  ? I2C_MAX_TRANSFER_SIZE : (len > 0 ? len : 1), GFP_KERNEL);
+	if (!msg.buf)
+		return -ENOMEM;
 
 	len -= GTP_ADDR_LENGTH;
 	while (pos != len) {
@@ -186,8 +184,7 @@ int gtp_i2c_write(struct i2c_client *client, u8 *buf, int len)
 		}
 	}
 write_exit:
-	if (len + GTP_ADDR_LENGTH >= sizeof(put_buf))
-		kfree(msg.buf);
+	kfree(msg.buf);
 	return r;
 }
 
@@ -462,8 +459,10 @@ static void gtp_type_a_report(struct goodix_ts_data *ts, u8 touch_num,
 					 points->y);
 			input_report_abs(ts->input_dev, ABS_MT_TOUCH_MAJOR,
 					 points->w);
+#if !IS_ENABLED(CONFIG_MACH_ASUS_X00I)
 			input_report_abs(ts->input_dev, ABS_MT_PRESSURE,
 					 points->p);
+#endif
 			input_mt_sync(ts->input_dev);
 
 			cur_touch |= 0x01 << points->id;
@@ -537,6 +536,9 @@ static void gtp_mt_slot_report(struct goodix_ts_data *ts, u8 touch_num,
 	pre_touch = cur_touch;
 	/* report BTN_TOUCH event */
 	input_mt_sync_frame(ts->input_dev);
+#if IS_ENABLED(CONFIG_MACH_ASUS_X00I)
+	input_report_key(ts->input_dev, BTN_TOUCH, cur_touch ? 1 : 0);
+#endif
 	input_sync(ts->input_dev);
 }
 
@@ -854,7 +856,9 @@ static int gtp_wakeup_sleep(struct goodix_ts_data *ts)
 	while (retry++ < 10) {
 		gtp_int_output(ts, 1);
 		usleep_range(5000, 6000);
-
+#if IS_ENABLED(CONFIG_MACH_ASUS_X00I)
+		gtp_reset_guitar(ts->client, 20);
+#endif
 		ret = gtp_i2c_test(ts->client);
 		if (!ret) {
 			dev_dbg(&ts->client->dev, "Success wakeup sleep\n");
@@ -1433,8 +1437,10 @@ static s8 gtp_request_input_dev(struct goodix_ts_data *ts)
 		dev_info(&ts->client->dev, "Use type A report protocol\n");
 	}
 
+#if !IS_ENABLED(CONFIG_MACH_ASUS_X00I)
 	input_set_capability(ts->input_dev, EV_KEY, GTP_PEN_BUTTON1);
 	input_set_capability(ts->input_dev, EV_KEY, GTP_PEN_BUTTON2);
+#endif
 
 	/* touch key register */
 	for (index = 0; index < ts->pdata->key_nums; index++)
@@ -1453,13 +1459,17 @@ static s8 gtp_request_input_dev(struct goodix_ts_data *ts)
 			     ts->pdata->abs_size_y, 0, 0);
 	input_set_abs_params(ts->input_dev, ABS_MT_TOUCH_MAJOR, 0,
 			     ts->pdata->max_touch_width, 0, 0);
+#if !IS_ENABLED(CONFIG_MACH_ASUS_X00I)
 	input_set_abs_params(ts->input_dev, ABS_MT_PRESSURE, 0,
 			     ts->pdata->max_touch_pressure, 0, 0);
+#endif
 	input_set_abs_params(ts->input_dev, ABS_MT_TRACKING_ID, 0,
 			     ts->pdata->max_touch_id, 0, 0);
 	if (!ts->pdata->type_a_report) {
+#if !IS_ENABLED(CONFIG_MACH_ASUS_X00I)
 		input_set_abs_params(ts->input_dev, ABS_MT_TOOL_TYPE,
 				     0, MT_TOOL_MAX, 0, 0);
+#endif
 	} else {
 		__set_bit(BTN_TOOL_PEN, ts->input_dev->keybit);
 		__set_bit(BTN_TOOL_FINGER, ts->input_dev->keybit);
